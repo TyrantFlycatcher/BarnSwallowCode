@@ -1,0 +1,504 @@
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=shufBAM     
+#SBATCH --nodes=1               
+#SBATCH --ntasks=1              
+#SBATCH --mem=1G                 
+#SBATCH --time=00:10:00
+#SBATCH --array=1-500
+#SBATCH --output=shufBAM_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set locations for files
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+###############################################################################
+##################### Randomize bam list ###########################
+###############################################################################
+
+# shuffle bam lists to split into two equal length lists
+    # west_arg_bams has 23 lines total (split into 11 and 12)
+    # east_arg_bams has 17 lines total (split into 8 and 9)
+    # east_west_bams has 20 lines total (split into 10)
+
+shuf ${outDIR}/west_arg_bams.filelist | \
+    split -a 1 -l 12 --additional-suffix=.filelist \
+    - ${outDIR}/randFileLists/rand_west_arg_bams_${SLURM_ARRAY_TASK_ID}_
+
+shuf ${outDIR}/east_arg_bams.filelist | \
+    split -a 1 -l 9 --additional-suffix=.filelist \
+    - ${outDIR}/randFileLists/rand_east_arg_bams_${SLURM_ARRAY_TASK_ID}_
+
+shuf ${outDIR}/east_arg_bams.filelist | \
+    split -a 1 -l 10 --additional-suffix=.filelist \
+    - ${outDIR}/randFileLists/rand_east_west_bams_${SLURM_ARRAY_TASK_ID}_
+
+echo "$(date).....finished shuffling bam lists....."
+
+conda deactivate
+
+####################### East Analysis ##########################################
+
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=east_SAF_a     
+#SBATCH --nodes=1               
+#SBATCH --ntasks=20              
+#SBATCH --mem=64G                 
+#SBATCH --time=10:00:00
+#SBATCH --array=1-500
+#SBATCH --output=east_SAF_a_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set angst path and locations for other variables
+angsdPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/angsd'
+realSFSPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/realSFS'
+# reference genome
+refGENOME='/projects/gomezbahamonlab/swallows/indexHiru/HIRU.fna'
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+###############################################################################
+##################### Generate SAF of random bam lists ########################
+###############################################################################
+
+echo "$(date).....generating SAF files....."
+
+${angsdPATH} -b ${outDIR}/randFileLists/rand_west_arg_bams_${SLURM_ARRAY_TASK_ID}_a.filelist \
+    -anc ${refGENOME} \
+    -out ${outDIR}/randSAF/west_arg_${SLURM_ARRAY_TASK_ID}_a \
+    -dosaf 1 -P 20 -gl 1
+
+echo "$(date).....generated a SAF file....."
+
+conda deactivate
+
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=east_SFS_1    
+#SBATCH --nodes=1               
+#SBATCH --ntasks=20              
+#SBATCH --mem=200G                 
+#SBATCH --time=2-00:00:00 
+#SBATCH --array=1-500
+#SBATCH --output=east_SFS_1_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+###############################################################################
+##################### Create SFS for multiple populations #####################
+###############################################################################
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set angst path and locations for other variables
+angsdPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/angsd'
+realSFSPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/realSFS'
+# reference genome
+refGENOME='/projects/gomezbahamonlab/swallows/indexHiru/HIRU.fna'
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+echo "$(date).....creating SFS....."
+
+${realSFSPATH} ${outDIR}/randSAF/popEAST_20251112.saf.idx \
+    ${outDIR}/randSAF/west_arg_${SLURM_ARRAY_TASK_ID}_a.saf.idx -P 20 > \
+    ${outDIR}/randML/east.west_arg_${SLURM_ARRAY_TASK_ID}_a.ml
+
+echo "$(date).....done....."
+
+conda deactivate
+
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=east.Fst     
+#SBATCH --nodes=1               
+#SBATCH --ntasks=20              
+#SBATCH --mem=50G                 
+#SBATCH --time=1-00:00:00 
+#SBATCH --array=1-500
+#SBATCH --output=east.Fst_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set angst path and locations for other variables
+angsdPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/angsd'
+realSFSPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/realSFS'
+# reference genome
+refGENOME='/projects/gomezbahamonlab/swallows/indexHiru/HIRU.fna'
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+###############################################################################
+############################### Calculate Fst #################################
+###############################################################################
+
+echo "$(date).....calculating Fst....."
+
+${realSFSPATH} fst index ${outDIR}/randSAF/popEAST_20251112.saf.idx \
+    ${outDIR}/randSAF/west_arg_${SLURM_ARRAY_TASK_ID}_a.saf.idx \
+    -sfs ${outDIR}/randML/east.west_arg_${SLURM_ARRAY_TASK_ID}_a.ml \
+    -fstout ${outDIR}/randFstOutput/east_rand_fst_${SLURM_ARRAY_TASK_ID}
+
+echo "$(date).....done....."
+
+###############################################################################
+################# Calculate Fst Sliding Window Analysis #######################
+###############################################################################
+
+echo "$(date).....running sliding window analysis....."
+
+${realSFSPATH} fst stats2 ${outDIR}/randFstOutput/east_rand_fst_${SLURM_ARRAY_TASK_ID}.fst.idx \
+    -win 10000 -step 10000 -r NC_053488.1 > \
+    ${outDIR}/randFstOutput/slidingwindowoutput_east_rand_${SLURM_ARRAY_TASK_ID}.tsv
+
+echo "$(date).....all done!....."
+
+conda deactivate
+
+################## Argentina Analysis #########################################
+
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=arg_SAF_a     
+#SBATCH --nodes=1               
+#SBATCH --ntasks=20              
+#SBATCH --mem=64G                 
+#SBATCH --time=10:00:00
+#SBATCH --array=1-500
+#SBATCH --output=arg_SAF_a_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set angst path and locations for other variables
+angsdPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/angsd'
+realSFSPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/realSFS'
+# reference genome
+refGENOME='/projects/gomezbahamonlab/swallows/indexHiru/HIRU.fna'
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+###############################################################################
+##################### Generate SAF of random bam lists ########################
+###############################################################################
+
+echo "$(date).....generating SAF files....."
+
+${angsdPATH} -b ${outDIR}/randFileLists/rand_east_west_bams_${SLURM_ARRAY_TASK_ID}_a.filelist \
+    -anc ${refGENOME} \
+    -out ${outDIR}/randSAF/east_west_${SLURM_ARRAY_TASK_ID}_a \
+    -dosaf 1 -P 20 -gl 1
+
+echo "$(date).....generated a SAF file....."
+
+conda deactivate
+
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=arg_SFS_1    
+#SBATCH --nodes=1               
+#SBATCH --ntasks=20              
+#SBATCH --mem=200G                 
+#SBATCH --time=2-00:00:00 
+#SBATCH --array=1-500
+#SBATCH --output=arg_SFS_1_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+###############################################################################
+##################### Create SFS for multiple populations #####################
+###############################################################################
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set angst path and locations for other variables
+angsdPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/angsd'
+realSFSPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/realSFS'
+# reference genome
+refGENOME='/projects/gomezbahamonlab/swallows/indexHiru/HIRU.fna'
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+echo "$(date).....creating SFS....."
+
+${realSFSPATH} ${outDIR}/randSAF/popARGENTINA.saf.idx \
+    ${outDIR}/randSAF/east_west_${SLURM_ARRAY_TASK_ID}_a.saf.idx -P 20 > \
+    ${outDIR}/randML/arg.east_west_${SLURM_ARRAY_TASK_ID}_a.ml
+
+echo "$(date).....done....."
+
+conda deactivate
+
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=arg.Fst     
+#SBATCH --nodes=1               
+#SBATCH --ntasks=20              
+#SBATCH --mem=50G                 
+#SBATCH --time=1-00:00:00 
+#SBATCH --array=1-500
+#SBATCH --output=arg.Fst_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set angst path and locations for other variables
+angsdPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/angsd'
+realSFSPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/realSFS'
+# reference genome
+refGENOME='/projects/gomezbahamonlab/swallows/indexHiru/HIRU.fna'
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+###############################################################################
+############################### Calculate Fst #################################
+###############################################################################
+
+echo "$(date).....calculating Fst....."
+
+${realSFSPATH} fst index ${outDIR}/randSAF/popARGENTINA.saf.idx \
+    ${outDIR}/randSAF/east_west_${SLURM_ARRAY_TASK_ID}_a.saf.idx \
+    -sfs ${outDIR}/randML/arg.east_west_${SLURM_ARRAY_TASK_ID}_a.ml \
+    -fstout ${outDIR}/randFstOutput/arg_rand_fst_${SLURM_ARRAY_TASK_ID}
+
+echo "$(date).....done....."
+
+###############################################################################
+################# Calculate Fst Sliding Window Analysis #######################
+###############################################################################
+
+echo "$(date).....running sliding window analysis....."
+
+${realSFSPATH} fst stats2 ${outDIR}/randFstOutput/arg_rand_fst_${SLURM_ARRAY_TASK_ID}.fst.idx \
+    -win 10000 -step 10000 -r NC_053488.1 > \
+    ${outDIR}/randFstOutput/slidingwindowoutput_arg_rand_${SLURM_ARRAY_TASK_ID}.tsv
+
+echo "$(date).....all done!....."
+
+conda deactivate
+
+################################### West Analysis ##############################
+
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=west_SAF_a     
+#SBATCH --nodes=1               
+#SBATCH --ntasks=20              
+#SBATCH --mem=64G                 
+#SBATCH --time=10:00:00
+#SBATCH --array=1-500
+#SBATCH --output=west_SAF_a_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set angst path and locations for other variables
+angsdPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/angsd'
+realSFSPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/realSFS'
+# reference genome
+refGENOME='/projects/gomezbahamonlab/swallows/indexHiru/HIRU.fna'
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+###############################################################################
+##################### Generate SAF of random bam lists ########################
+###############################################################################
+
+echo "$(date).....generating SAF files....."
+
+${angsdPATH} -b ${outDIR}/randFileLists/rand_east_arg_bams_${SLURM_ARRAY_TASK_ID}_a.filelist \
+    -anc ${refGENOME} \
+    -out ${outDIR}/randSAF/arg_east_${SLURM_ARRAY_TASK_ID}_a \
+    -dosaf 1 -P 20 -gl 1
+
+echo "$(date).....generated a SAF file....."
+
+conda deactivate
+
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=west_SFS_1    
+#SBATCH --nodes=1               
+#SBATCH --ntasks=20              
+#SBATCH --mem=200G                 
+#SBATCH --time=2-00:00:00 
+#SBATCH --array=1-500
+#SBATCH --output=west_SFS_1_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+###############################################################################
+##################### Create SFS for multiple populations #####################
+###############################################################################
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set angst path and locations for other variables
+angsdPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/angsd'
+realSFSPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/realSFS'
+# reference genome
+refGENOME='/projects/gomezbahamonlab/swallows/indexHiru/HIRU.fna'
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+echo "$(date).....creating SFS....."
+
+${realSFSPATH} ${outDIR}/randSAF/popWEST.saf.idx \
+    ${outDIR}/randSAF/arg_east_${SLURM_ARRAY_TASK_ID}_a.saf.idx -P 20 > \
+    ${outDIR}/randML/west.arg_east_${SLURM_ARRAY_TASK_ID}_a.ml
+
+echo "$(date).....done....."
+
+conda deactivate
+
+#!/bin/bash
+#SBATCH --account=gomezbahamonlab
+#SBATCH --partition=normal_q
+#SBATCH --job-name=west.Fst     
+#SBATCH --nodes=1               
+#SBATCH --ntasks=20              
+#SBATCH --mem=50G                 
+#SBATCH --time=1-00:00:00 
+#SBATCH --array=1-500
+#SBATCH --output=west.Fst_%A.log
+#SBATCH --mail-type=end         
+#SBATCH --mail-user=jtsummers@vt.edu
+
+# set current directory
+cd /projects/gomezbahamonlab/swallowsAddition
+
+# activate conda environment
+module load Miniforge3
+
+source activate ../swallowsAddEnv
+
+# Set angst path and locations for other variables
+angsdPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/angsd'
+realSFSPATH='/projects/gomezbahamonlab/swallowsAddEnv/bin/realSFS'
+# reference genome
+refGENOME='/projects/gomezbahamonlab/swallows/indexHiru/HIRU.fna'
+# angsd directory from previous swallows work
+angsdDIR='/projects/gomezbahamonlab/swallows/angsd'
+# output directory
+outDIR='/projects/gomezbahamonlab/swallowsAddition/generatedDATA'
+
+###############################################################################
+############################### Calculate Fst #################################
+###############################################################################
+
+echo "$(date).....calculating Fst....."
+
+${realSFSPATH} fst index ${outDIR}/randSAF/popWEST.saf.idx \
+    ${outDIR}/randSAF/arg_east_${SLURM_ARRAY_TASK_ID}_a.saf.idx \
+    -sfs ${outDIR}/randML/west.arg_east_${SLURM_ARRAY_TASK_ID}_a.ml \
+    -fstout ${outDIR}/randFstOutput/west_rand_fst_${SLURM_ARRAY_TASK_ID}
+
+echo "$(date).....done....."
+
+###############################################################################
+################# Calculate Fst Sliding Window Analysis #######################
+###############################################################################
+
+echo "$(date).....running sliding window analysis....."
+
+${realSFSPATH} fst stats2 ${outDIR}/randFstOutput/west_rand_fst_${SLURM_ARRAY_TASK_ID}.fst.idx \
+    -win 10000 -step 10000 -r NC_053488.1 > \
+    ${outDIR}/randFstOutput/slidingwindowoutput_west_rand_${SLURM_ARRAY_TASK_ID}.tsv
+
+echo "$(date).....all done!....."
+
+conda deactivate
